@@ -174,6 +174,54 @@ TEST(ImageDimsProbe, PreservesJpegAndPngDimensions) {
   }
 }
 
+// Parses a body fragment and returns the ids recorded in the anchor map.
+#define ANCHOR_TEST_PARSE(fixture, body, out)                                                                \
+  do {                                                                                                       \
+    const std::string html__ = std::string("<html><body>") + (body) + "</body></html>";                      \
+    (fixture).filepath = (std::filesystem::temp_directory_path() / "crosspoint-anchor-test.xhtml").string(); \
+    {                                                                                                        \
+      HalFile file__;                                                                                        \
+      ASSERT_TRUE(file__.open((fixture).filepath.c_str(), "wb"));                                            \
+      ASSERT_EQ(file__.write(html__.data(), html__.size()), html__.size());                                  \
+    }                                                                                                        \
+    (fixture).parser.completePageFn = [](std::unique_ptr<Page>, auto, auto, auto) {};                        \
+    ASSERT_TRUE((fixture).parser.parseAndBuildPages());                                                      \
+    std::filesystem::remove((fixture).filepath);                                                             \
+    for (const auto& entry__ : (fixture).parser.getAnchors()) (out).insert(entry__.first);                   \
+  } while (0)
+
+TEST_F(ChapterHtmlSlimParserTest, SpanWrappingBlocksIsRecordedAsAnchor) {
+  // FB2 converters wrap each footnote as <span id><div>..</div><p>..</p></span>.
+  std::set<std::string> ids;
+  ANCHOR_TEST_PARSE(*this,
+                    "<p>Body text</p>"
+                    "<span id=\"n1\"><div><p>1</p></div><p>First note</p></span>"
+                    "<span id=\"n2\"><div><p>2</p></div><p>Second note</p></span>",
+                    ids);
+  EXPECT_EQ(ids.count("n1"), 1u);
+  EXPECT_EQ(ids.count("n2"), 1u);
+}
+
+TEST_F(ChapterHtmlSlimParserTest, SpanBeforeBlockAcrossWhitespaceIsRecordedAsAnchor) {
+  std::set<std::string> ids;
+  ANCHOR_TEST_PARSE(*this, "<span id=\"n1\">\n  <div><p>1</p></div>\n</span>", ids);
+  EXPECT_EQ(ids.count("n1"), 1u);
+}
+
+TEST_F(ChapterHtmlSlimParserTest, InlineSpanIdsAreStillSkipped) {
+  // Converter-injected inline markers must not become anchors (they can number in the thousands).
+  std::set<std::string> ids;
+  ANCHOR_TEST_PARSE(*this,
+                    "<p><span id=\"k1\">alpha</span> <span id=\"k2\">beta</span></p>"
+                    "<p><span id=\"k3\"><b>gamma</b></span></p>"
+                    "<p><span id=\"k4\">delta</span></p><div><p>next</p></div>",
+                    ids);
+  EXPECT_EQ(ids.count("k1"), 0u);
+  EXPECT_EQ(ids.count("k2"), 0u);
+  EXPECT_EQ(ids.count("k3"), 0u);
+  EXPECT_EQ(ids.count("k4"), 0u);
+}
+
 TEST_F(ChapterHtmlSlimParserTest, StreamsGifDimensionsWithoutExtractingPayload) {
   parser.epub = std::make_shared<Epub>();
   parser.epub->imageBytes = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0};

@@ -1509,6 +1509,19 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     self->xpathListItemIndex++;
   }
 
+  // A <span id> directly followed by a block element is a real link target (FB2 converters wrap
+  // each footnote as <span id="n1"><div>..</div></span>). Promote the candidate left by the
+  // previous element only when this one opens a block; any other element discards it.
+  if (!self->spanAnchorCandidate.empty()) {
+    if (isHeaderOrBlock(name) && self->anchorData.size() < MAX_ANCHORS_PER_CHAPTER) {
+      if (!self->pendingAnchorId.empty()) {
+        self->flushPendingAnchor();
+      }
+      self->pendingAnchorId = std::move(self->spanAnchorCandidate);
+    }
+    self->spanAnchorCandidate.clear();
+  }
+
   // Extract class, style, id, dir and hidden attributes for CSS/RTL processing
   std::string classAttr;
   std::string styleAttr;
@@ -1543,6 +1556,9 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
             self->flushPendingAnchor();
           }
           self->pendingAnchorId = idValue;
+        } else if (isNonNavigableInlineElement(name)) {
+          // Not recorded yet: only kept if the next element opens a block (see above).
+          self->spanAnchorCandidate = idValue;
         }
       } else if (strcmp(atts[i], "dir") == 0) {
         dirAttr = atts[i + 1];
@@ -2458,6 +2474,16 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
 void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char* s, const int len) {
   auto* self = static_cast<ChapterHtmlSlimParser*>(userData);
   if (self->stopRequested) return;
+  // Visible text right after <span id> means the span is inline, not a block wrapper.
+  if (!self->spanAnchorCandidate.empty()) {
+    for (int i = 0; i < len; i++) {
+      const char c = s[i];
+      if (c != ' ' && c != '\n' && c != '\t' && c != '\r') {
+        self->spanAnchorCandidate.clear();
+        break;
+      }
+    }
+  }
   const bool countVisibleOffsets = self->insideBody && self->nonVisibleTextDepth == 0 && !self->syntheticCharacterData;
   const uint32_t callbackVisibleOffset = self->visibleTextOffset;
   if (countVisibleOffsets) {

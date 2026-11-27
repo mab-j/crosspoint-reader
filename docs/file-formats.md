@@ -90,6 +90,15 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 78
+
+Version 78 keeps the binary layout and rebuilds completed and partial sections.
+The anchor map now also records a `<span id>` that is immediately followed by a
+block element (for example `<span id="n1"><div>note</div></span>`), so links to
+such targets, typically footnotes in FB2-converted books, jump to the right page
+instead of the start of the file. Inline `<span id>` markers are still skipped.
+Book metadata and saved progress are kept.
+
 ### Version 77
 
 The header gains a `publisherFonts` byte after `wordSpacingPercent` (0 off, 1 ignore

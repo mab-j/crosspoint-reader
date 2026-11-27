@@ -215,7 +215,12 @@ class ChapterHtmlSlimParser {
   // anchors needs ~28 KB contiguous, and a failed allocation aborts).
   int completedPageCount = 0;
   std::deque<std::pair<std::string, uint16_t>> anchorData;
-  std::string pendingAnchorId;          // deferred until after previous text block is flushed
+  std::string pendingAnchorId;  // deferred until after previous text block is flushed
+  // Id of the most recent <span> that has not yet been followed by anything else. It becomes an
+  // anchor only if the very next event opens a block element (the span wraps a block, as in
+  // <span id="n1"><p>note</p></span>); any other tag or visible text discards it. One slot, so a
+  // chapter full of inline <span id> markers costs a single string, not one anchor per span.
+  std::string spanAnchorCandidate;
   std::vector<std::string> tocAnchors;  // the list of anchors that are TOC chapter boundaries
   uint16_t xpathParagraphIndex = 0;
   uint16_t xpathListItemIndex = 0;
